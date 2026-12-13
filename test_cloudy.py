@@ -3,6 +3,7 @@
 from __future__ import print_function
 import os
 import os.path as path
+import re
 import subprocess
 import numpy as np
 import pytest
@@ -107,6 +108,39 @@ def testGetSolar():
     assert table.get_solar("H") == 1
     assert table.get_solar("O") == 4.9e-4
     assert all(0 < table.get_solar(species) <= 1 for species in table.species)
+
+@pytest.mark.parametrize("red", [0, 3, 7])
+def testAttenuatedRate(red):
+    """Check the HI photoionisation rate in the attenuated UVB given to cloudy."""
+    pytest.importorskip("fake_spectra")
+    import make_cloudy_input as mc
+    uvb_path = path.join(path.dirname(path.abspath(__file__)), "UVB_tables")
+    UVB = mc.UVBAtten(red, None)
+    unatten = mc.load_uvb_table(red, uvb_path)
+    def table_from_text(text):
+        """Read the UVB back from the cloudy input"""
+        pairs = re.findall(r"continue \(\s*(\S+)\s*,\s*(\S+)\s*\)", text)
+        #Remove the points which set the background to zero: one at the start and two at the end
+        return np.array([[float(xx) for xx in pair] for pair in pairs[1:-2]])
+    for hden in (-7, -3, -2, -1.6, 0, 3.8):
+        for temp in (3, 4, 8.55):
+            rahmati = UVB.atten(hden, temp)
+            for match_rate in (True, False):
+                text = mc.gen_cloudy_uvb_shape_atten(unatten, red, hden, temp, match_rate=match_rate)
+                table = table_from_text(text)
+                assert np.shape(table) == np.shape(unatten)
+                #Not changed below 13.6 eV, and only ever reduced
+                low = unatten[:,0] < 0.999
+                np.testing.assert_allclose(table[low], unatten[low])
+                assert np.all(table[:,1] <= unatten[:,1] + 1e-9)
+                rate = mc.uvb_photo_rate(table)/mc.uvb_photo_rate(unatten)
+                if match_rate:
+                    np.testing.assert_allclose(rate, rahmati, rtol=1e-4)
+                else:
+                    #Matched at 13.6 eV instead
+                    edge = np.argmin(np.abs(unatten[:,0]-1))
+                    np.testing.assert_allclose(10**(table[edge,1]-unatten[edge,1]), rahmati, rtol=1e-6)
+                    assert rate >= rahmati*(1-1e-6)
 
 def testHandleSingleLine():
     """Check that columns which cloudy did not separate with a space are split correctly."""
