@@ -83,6 +83,44 @@ def testCloudyFractions():
             exact = table.ion(elem, ion, 10**gd.ravel()/0.774132, 10**gt.ravel())
             np.testing.assert_allclose(exact, 10**grid.ravel(), rtol=1e-6, atol=1e-12)
 
+def testHandleSingleLine():
+    """Check that columns which cloudy did not separate with a space are split correctly."""
+    cases = [("-1.000 -2.500", [-1, -2.5]),
+             ("-30.000-0.500", [-30, -0.5]),
+             ("-1.000-2.000-30.000", [-1, -2, -30]),
+             #A fraction of one has no minus sign, and should not be lost
+             ("0.000-30.000", [0, -30]),
+             ("-7.492  0.000-30.000", [-7.492, 0, -30]),
+             ("0.000-10.328-30.000", [0, -10.328, -30]),
+             ("-7.438 -0.000-30.000", [-7.438, 0, -30])]
+    for (line, expected) in cases:
+        assert cc.handle_single_line(line.split()) == expected
+    #Text is left alone
+    assert cc.handle_single_line(["-1.000", "(H2)"]) == [-1, "(H2)"]
+
+def testConvertSingleFile(tmp_path):
+    """Check that a file containing joined columns is parsed into the right ions."""
+    rows = {"Hydrogen": " -7.492  0.000-30.000 (H2)", "Helium": "-10.500 -5.000  0.000", "Carbon": "  0.000 -5.000",
+            "Nitrogen": "  0.000-10.328", "Oxygen": "  0.000 -5.000", "Neon": "  0.000 -5.000",
+            "Magnesium": "  0.000 -5.000", "Silicon": "  0.000 -5.000", "Iron": "-30.000"*16+"  0.000"}
+    ionfile = tmp_path / "ionization.dat"
+    ionfile.write_text("".join(" "+name.ljust(9)+row+"\n" for (name, row) in rows.items()))
+    table = cc.convert_single_file(str(ionfile))
+    assert table.shape == (9, cc.nions)
+    expected = -30*np.ones_like(table)
+    expected[:, :2] = [0, -5]
+    expected[0, :2] = [-7.492, 0]
+    expected[1, :3] = [-10.5, -5, 0]
+    expected[3, :2] = [0, -10.328]
+    expected[8, :] = [-30]*16 + [0]
+    np.testing.assert_allclose(table, expected)
+
+def testReadRedshifts(tmp_path):
+    """Check that redshifts are found from the directory names."""
+    for red in (3, 0, 2):
+        (tmp_path / ("zz"+str(red))).mkdir()
+    assert list(cc.read_redshifts(str(tmp_path))) == [0, 2, 3]
+
 if __name__ == "__main__":
     testcases = [TestCase(-1.035,4.43), TestCase(-1.035, 4.4), TestCase(-2.43,5.77), TestCase(1.64,4.12), TestCase(0.52, 4.22), TestCase(-1.43, 4.26)]
     #print "==Uniform UVB attenuation=="

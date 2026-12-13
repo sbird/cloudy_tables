@@ -14,27 +14,20 @@ cloudy_dir = path.join(path.dirname(__file__),"ion_out_photo_atten/")
 
 def handle_single_line(splitline):
     """Short function to handle a single cloudy line, split by whitespace, and deal with lack of spaces"""
-    #Sometimes Cloudy fails to put a space between output columns.
-    #Test for this by trying to create a float from the element
-    #and seeing if it fails.
-    ii = 0
-    while ii < np.size(splitline):
-        s = splitline[ii]
-        try:
-            s=float(s)
-        except ValueError:
-            #Cloudy elements are <= 0, so we can split on -.
-            tmp = s.split("-")
+    #Sometimes Cloudy fails to put a space between output columns, giving eg, 0.000-30.000.
+    #Elements are <= 0, so each new column starts with a minus sign. Only the first may be
+    #without one: it is then 0.000, an ion fraction of one, and must not be dropped.
+    outline = []
+    for elem in splitline:
+        if re.fullmatch(r"-?[0-9]+\.[0-9]*(-[0-9]+\.[0-9]*)+", elem):
+            outline.extend([float(ss) for ss in re.findall(r"-?[0-9]+\.[0-9]*", elem)])
+        else:
+            #Either a single number or some text
             try:
-                splitline[ii] = -1*float(tmp[-1])
-                #Insert elements backwards: First element is ignored because it will be ""
-                for q in range(-2,-np.size(tmp),-1):
-                    splitline.insert(ii, -1*float(tmp[q]))
-                    ii+=1
+                outline.append(float(elem))
             except ValueError:
-                pass
-        ii+=1
-    return splitline
+                outline.append(elem)
+    return outline
 
 def convert_single_file(ion_table):
     """Convert a single file to a numpy (text) format.
@@ -114,7 +107,7 @@ def read_redshifts(directory):
     zdirs.sort()
     if len(zdirs) == 0:
         raise IOError("No directories found")
-    reds = np.array([],dtype=np.int)
+    reds = np.array([],dtype=int)
     for zdir in zdirs:
         match = re.search('zz([0-9]*)',zdir)
         reds = np.append(reds,int(match.groups()[0]))
