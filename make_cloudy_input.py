@@ -137,8 +137,8 @@ abundances GASS10
     return real_outdir
 
 
-def cloudy_job(redshift, hden, outfile="mpi_submit_script"):
-    """Start a cloudy jobfile"""
+def cloudy_job(redshift, hden, outfile="mpi_submit_script", tdir="ion_out_photo_atten"):
+    """Start a cloudy jobfile, for the parameter files in tdir"""
     #Cloudy appends the ".in"
     jobstring = """#!/bin/bash
 #$ -N Cloudy-tables-sshort
@@ -160,14 +160,14 @@ export PATH=${MPI}/bin:$PATH:$LOCAL/misc/bin
     out=open(outfile,'w')
     out.write(jobstring)
     for temp in np.arange(3.5,8):
-        real_outdir= outdir(redshift, hden, temp)
+        real_outdir= outdir(redshift, hden, temp, tdir)
         jobstr="./cloudy.exe -r "
         paramfile = path.join(real_outdir, "cloudy_param")
         jobstr+=paramfile
         jobstr+="\n"
         out.write(jobstr)
 
-def outdir(redshift, hden, temp, tdir="ion_out"):
+def outdir(redshift, hden, temp, tdir="ion_out_photo_atten"):
     """Get the directory for output, and make sure it exists"""
     true_outdir= path.join(tdir,"zz"+str(redshift))
     real_outdir = path.join(true_outdir, grid_dir(hden, temp))

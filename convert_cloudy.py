@@ -165,10 +165,9 @@ class CloudyTable(object):
 
     def ion(self,species, ion, rho, temp):
         """Interpolate a table onto given redshift, density and temperature for species
-        Returns a log( ionisation fraction ).
+        Returns the ionisation fraction (not the log).
         rho is the gas density in atoms / cm^3. Internally the log is taken
         temp is the temperature in K
-        red is the redshift
         species is the element name of the metal species we want
         ion is the ionisation number, starting from 1, so CIV is ('C', 4).
         Returns the fraction of this ion in the species
