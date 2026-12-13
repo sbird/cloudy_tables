@@ -101,6 +101,13 @@ def testDensityConvention():
     np.testing.assert_allclose(table.ion("H", 1, np.array([1, 2]), np.array([10000, 10000])),
                                table.ion("H", 1, np.array([1., 2.]), np.array([1e4, 1e4])))
 
+def testGetSolar():
+    """Check that there is a solar abundance for each species."""
+    table = cc.CloudyTable(3)
+    assert table.get_solar("H") == 1
+    assert table.get_solar("O") == 4.9e-4
+    assert all(0 < table.get_solar(species) <= 1 for species in table.species)
+
 def testHandleSingleLine():
     """Check that columns which cloudy did not separate with a space are split correctly."""
     cases = [("-1.000 -2.500", [-1, -2.5]),
