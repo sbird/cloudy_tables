@@ -46,7 +46,8 @@ def do_tests(tests, atten=True,cdir="ion_out"):
         print("== d = ",test.dens, "T=",np.round(10**test.temp,2),"==")
         test.make_table(atten, tdir=cdir)
         for (elem, ion) in ions.items():
-            iotab = np.round(np.log10(clou.ion(elem, ion, 10**test.dens, 10**test.temp))[0],2)
+            #The test cases have hydrogen density, but ion takes gas density.
+            iotab = np.round(np.log10(clou.ion(elem, ion, 10**test.dens/cc.hy_mass, 10**test.temp))[0],2)
             abstab = np.log10(test.get_ion(elem, ion))
             #Find percent deviation in log space
             if abstab < 0:
@@ -75,14 +76,30 @@ def testCloudyFractions():
             grid = table.red_table[:, :, table.species.index(elem), ion-1]
             corners = np.array([grid[dd+ii, tt+jj] for ii in (0, 1) for jj in (0, 1)])
             #ion converts from gas density to hydrogen density.
-            frac = np.log10(table.ion(elem, ion, 10**dens/0.774132, 10**temp))
+            frac = np.log10(table.ion(elem, ion, 10**dens/cc.hy_mass, 10**temp))
             assert np.all(frac <= 1e-6)
             assert np.all(frac <= np.max(corners, axis=0) + 1e-6)
             assert np.all(frac >= np.min(corners, axis=0) - 1e-6)
             #Grid points should be reproduced
             (gd, gt) = np.meshgrid(table.dens, table.temp, indexing='ij')
-            exact = table.ion(elem, ion, 10**gd.ravel()/0.774132, 10**gt.ravel())
+            exact = table.ion(elem, ion, 10**gd.ravel()/cc.hy_mass, 10**gt.ravel())
             np.testing.assert_allclose(exact, 10**grid.ravel(), rtol=1e-6, atol=1e-12)
+
+def testDensityConvention():
+    """Check that ion takes gas density, rho / m_p, and does not change its arguments."""
+    table = cc.CloudyTable(3)
+    #A grid point with a hydrogen density of 10^-3 and a temperature of 10^4.5
+    (dd, tt) = (20, 30)
+    rho = np.array([1e-3/0.76, 1e-3/0.76])
+    temp = np.array([10**4.5, 10**4.5])
+    (rho_in, temp_in) = (rho.copy(), temp.copy())
+    for _ in range(2):
+        np.testing.assert_allclose(table.ion("C", 4, rho, temp), 10**table.red_table[dd, tt, 2, 3])
+    np.testing.assert_array_equal(rho, rho_in)
+    np.testing.assert_array_equal(temp, temp_in)
+    #Integers should work
+    np.testing.assert_allclose(table.ion("H", 1, np.array([1, 2]), np.array([10000, 10000])),
+                               table.ion("H", 1, np.array([1., 2.]), np.array([1e4, 1e4])))
 
 def testHandleSingleLine():
     """Check that columns which cloudy did not separate with a space are split correctly."""

@@ -10,6 +10,8 @@ from scipy.ndimage import map_coordinates
 
 #Max number of ion species to count
 nions = 17
+#Hydrogen mass fraction, used to convert gas density to hydrogen density. The same as in fake_spectra.
+hy_mass = 0.76
 cloudy_dir = path.join(path.dirname(__file__),"ion_out_photo_atten/")
 
 def handle_single_line(splitline):
@@ -166,31 +168,29 @@ class CloudyTable(object):
     def ion(self,species, ion, rho, temp):
         """Interpolate a table onto given redshift, density and temperature for species
         Returns the ionisation fraction (not the log).
-        rho is the gas density in atoms / cm^3. Internally the log is taken
+        rho is the total gas density (including helium and metals) in protons / cm^3, ie, rho / m_p.
+        If you have the hydrogen number density, divide it by hy_mass first. Internally the log is taken
         temp is the temperature in K
         species is the element name of the metal species we want
         ion is the ionisation number, starting from 1, so CIV is ('C', 4).
         Returns the fraction of this ion in the species
         """
-        #Note we have taken rho as gas density. Cloudy takes hden
-        #in hydrogen number density. Since we ask cloudy for
-        #a 1/10 solar metallicity gas (and cloudy thinks helium is a metal),
-        #we need to correct by nHe = 0.0851 (GASS10 helium number density)
-        # 0.9735 = (1 - (4 * nHe(1-4*nHe) - 0.1*0.0134)), where 0.0134
-        #is solar metallicity.
-        rho *= 0.774132
+        #Cloudy takes hden, the hydrogen number density, so convert from the gas density.
+        #Use the hydrogen fraction of the simulated gas, not of the gas in the cloudy run.
+        #Make a new array, so that we do not change the one belonging to the caller.
+        nH = hy_mass * np.asarray(rho)
         cspe = self.species.index(species)
         #raise exception if too far outside grid
-        if np.log10(np.max(rho)) > np.max(self.dens)+0.2:
-            raise ValueError("Density "+str(np.max(rho))+" larger than allowed")
-        if np.log10(np.min(rho)) < np.min(self.dens)-0.2:
-            raise ValueError("Density "+str(np.min(rho))+" smaller than allowed")
+        if np.log10(np.max(nH)) > np.max(self.dens)+0.2:
+            raise ValueError("Hydrogen density "+str(np.max(nH))+" larger than allowed")
+        if np.log10(np.min(nH)) < np.min(self.dens)-0.2:
+            raise ValueError("Hydrogen density "+str(np.min(nH))+" smaller than allowed")
         if np.log10(np.max(temp)) > np.max(self.temp)+0.2:
             raise ValueError("Temperature "+str(np.max(temp))+" larger than allowed")
         if np.log10(np.min(temp)) < np.min(self.temp)-0.2:
             raise ValueError("Temperature "+str(np.min(temp))+" smaller than allowed")
         #Grid coords.
-        crho = (np.log10(rho)-self.dens[0])*(np.size(self.dens)-1)/(self.dens[-1]-self.dens[0])
+        crho = (np.log10(nH)-self.dens[0])*(np.size(self.dens)-1)/(self.dens[-1]-self.dens[0])
         ctemp = (np.log10(temp)-self.temp[0])*(np.size(self.temp)-1)/(self.temp[-1]-self.temp[0])
         coords = np.vstack((crho, ctemp))
         #mode = nearest handles points outside the grid - they get put onto the nearest grid point

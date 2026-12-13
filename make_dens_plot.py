@@ -69,7 +69,8 @@ def plot_SivsHI(temp = 3e4, ss_corr=True, elem="Si", ion=2):
     ls = [":","-","-."]
     for tt in temp:
         ttSi = tt*np.ones_like(dens)
-        fracSi = tab.ion(elem,ion,dens, ttSi)
+        #ion takes the gas density
+        fracSi = tab.ion(elem,ion,dens/cc.hy_mass, ttSi)
         plt.semilogx(dens, fracSi, color="green",ls=ls.pop(), label=r"$"+str(int(tt/1e4))+r"\times 10^4$ K")
 
     plt.xlabel(r"$\rho_\mathrm{H}$ (cm$^{-3}$)")
@@ -96,7 +97,8 @@ def plot_td_contour(ss_corr=True, elem="Si", ion=2, tlim=(3.5, 5.5), dlim=(-6,1)
     dd, tt = np.meshgrid(dens, temp)
     ions = np.empty_like(dd)
     for i in range(nsamp):
-        ions[:,i] = tab.ion(elem, ion, dd[:,i], tt[:,i])
+        #ion takes the gas density
+        ions[:,i] = tab.ion(elem, ion, dd[:,i]/cc.hy_mass, tt[:,i])
     maxx = np.max(ions)
     levels = np.concatenate([[0.01,],  np.linspace(0.1, np.floor(10*maxx)/10., 4)])
     cont = plt.contour(dd, tt, ions,levels=levels)
