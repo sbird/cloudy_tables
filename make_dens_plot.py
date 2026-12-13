@@ -2,15 +2,15 @@
 """Make a plot showing the fraction of SiII with density and also the fraction of HI with density"""
 
 from __future__ import print_function
+import os
 import os.path as path
 import numpy as np
 import matplotlib
 matplotlib.use('PDF')
 import matplotlib.pyplot as plt
 
+import fake_spectra.gas_properties as gas_properties
 import convert_cloudy as cc
-import cold_gas as cg
-from save_figure import save_figure
 
 outdir = "testplots/"
 print("Plots at: ",outdir)
@@ -44,9 +44,11 @@ def save_plot(elem, ion, suffix, ss_corr=True):
     """Helper function to save a nicely named file"""
     filename = elem+str(ion)+"_"+suffix
     if ss_corr:
-        save_figure(path.join(outdir,filename+"_photo_atten"))
+        filename += "_photo_atten"
     else:
-        save_figure(path.join(outdir,filename+"_no_atten"))
+        filename += "_no_atten"
+    os.makedirs(outdir, exist_ok=True)
+    plt.savefig(path.join(outdir,filename+".pdf"))
 
 def plot_SivsHI(temp = 3e4, ss_corr=True, elem="Si", ion=2):
     """
@@ -61,22 +63,22 @@ def plot_SivsHI(temp = 3e4, ss_corr=True, elem="Si", ion=2):
 
     #Roughly mean DLA metallicity
 
-    tabHI = cg.RahmatiRT(3, 0.71)
-
-    fracHI = tabHI.neutral_fraction(dens,temp[0])
+    #Fitting formula from Rahmati 2013, which takes the hydrogen density. No snapshot is needed.
+    rahmati = gas_properties.GasProperties(redshift=3, absnap=None, hubble=0.71)
+    fracHI = rahmati._neutral_fraction(dens,temp[0])
     plt.semilogx(dens, fracHI, color="red",ls="--", label="HI/H")
 
     ls = [":","-","-."]
     for tt in temp:
         ttSi = tt*np.ones_like(dens)
-        fracSi = tab.ion(elem,ion,dens, ttSi)
+        #ion takes the gas density
+        fracSi = tab.ion(elem,ion,dens/cc.hy_mass, ttSi)
         plt.semilogx(dens, fracSi, color="green",ls=ls.pop(), label=r"$"+str(int(tt/1e4))+r"\times 10^4$ K")
 
     plt.xlabel(r"$\rho_\mathrm{H}$ (cm$^{-3}$)")
     plt.ylabel(r"$\mathrm{m}_\mathrm{"+elem+romanise_num(ion)+r"} / \mathrm{m}_\mathrm{"+elem+r"}$")
     plt.ylim(0,1)
     plt.legend(loc=2)
-    plt.show()
     save_plot(elem, ion,suffix="fracs",ss_corr=ss_corr)
     plt.clf()
 
@@ -96,7 +98,8 @@ def plot_td_contour(ss_corr=True, elem="Si", ion=2, tlim=(3.5, 5.5), dlim=(-6,1)
     dd, tt = np.meshgrid(dens, temp)
     ions = np.empty_like(dd)
     for i in range(nsamp):
-        ions[:,i] = tab.ion(elem, ion, dd[:,i], tt[:,i])
+        #ion takes the gas density
+        ions[:,i] = tab.ion(elem, ion, dd[:,i]/cc.hy_mass, tt[:,i])
     maxx = np.max(ions)
     levels = np.concatenate([[0.01,],  np.linspace(0.1, np.floor(10*maxx)/10., 4)])
     cont = plt.contour(dd, tt, ions,levels=levels)
@@ -107,8 +110,6 @@ def plot_td_contour(ss_corr=True, elem="Si", ion=2, tlim=(3.5, 5.5), dlim=(-6,1)
 
     plt.xlabel(r"$\rho_\mathrm{H}$ (cm$^{-3}$)")
     plt.ylabel(r"T (K)")
-    plt.legend(loc=2)
-    plt.show()
     save_plot(elem, ion, suffix="contour_"+str(redshift),ss_corr=ss_corr)
     plt.clf()
 
