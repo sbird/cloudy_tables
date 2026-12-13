@@ -74,6 +74,12 @@ def convert_single_file(ion_table):
         line = f.readline()
     return num_table
 
+def grid_dir(dens, temp):
+    """Get the name of the subdirectory for a (log) density and temperature: h$DENS/T$TEMP.
+    Round off floating point error, as python 3 would otherwise print 3.1 as 3.0999999999999996."""
+    #Adding zero turns -0.0 into 0.0
+    return path.join("h"+str(round(float(dens), 4)+0.), "T"+str(round(float(temp), 4)))
+
 def read_all_tables(dens, temp, directory):
     """
     Read a batch of tables on a grid of density (dens) and temperature (rho) from a directory.
@@ -94,10 +100,7 @@ def read_all_tables(dens, temp, directory):
         zdir = zdirs[zz]
         for rr in range(nrho):
             for tt in range(ntemp):
-                strnums = path.join("h"+str(dens[rr]), "T"+str(temp[tt]))
-                if np.abs(dens[rr]) < 1.e-3:
-                    strnums = path.join("h0.0", "T"+str(temp[tt]))
-                ionfile = path.join(zdir, strnums, "ionization.dat")
+                ionfile = path.join(zdir, grid_dir(dens[rr], temp[tt]), "ionization.dat")
                 tables[zz,rr,tt,:,:] = convert_single_file(ionfile)
     return tables
 

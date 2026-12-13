@@ -115,6 +115,12 @@ def testConvertSingleFile(tmp_path):
     expected[8, :] = [-30]*16 + [0]
     np.testing.assert_allclose(table, expected)
 
+def testGridDir():
+    """Check that floating point roundoff does not get into the directory names."""
+    assert cc.grid_dir(-7, np.arange(3, 8.6, 0.05)[2]) == path.join("h-7.0", "T3.1")
+    #This is the grid point at zero density, which is not quite zero.
+    assert cc.grid_dir(np.arange(-7, 4, 0.2)[35], 4.45) == path.join("h0.0", "T4.45")
+
 def testReadRedshifts(tmp_path):
     """Check that redshifts are found from the directory names."""
     for red in (3, 0, 2):
