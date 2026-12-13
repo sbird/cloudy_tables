@@ -196,7 +196,9 @@ class CloudyTable(object):
         ctemp = (np.log10(temp)-self.temp[0])*(np.size(self.temp)-1)/(self.temp[-1]-self.temp[0])
         coords = np.vstack((crho, ctemp))
         #mode = nearest handles points outside the grid - they get put onto the nearest grid point
-        ions = map_coordinates(self.red_table[:,:,cspe,ion-1],coords, mode='nearest')
+        #Use linear interpolation (order = 1) of the log. The default cubic spline overshoots where the table
+        #is steep, especially next to the -30 which means zero, and gives ion fractions much larger than one.
+        ions = map_coordinates(self.red_table[:,:,cspe,ion-1],coords, order=1, mode='nearest')
         return 10**ions
 
     def get_solar(self,species):
