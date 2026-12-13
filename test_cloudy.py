@@ -5,6 +5,7 @@ import os
 import os.path as path
 import subprocess
 import numpy as np
+import pytest
 import convert_cloudy as cc
 
 #Test cases
@@ -126,6 +127,34 @@ def testReadRedshifts(tmp_path):
     for red in (3, 0, 2):
         (tmp_path / ("zz"+str(red))).mkdir()
     assert list(cc.read_redshifts(str(tmp_path))) == [0, 2, 3]
+
+def testNonIntegerRedshifts(tmp_path, monkeypatch):
+    """Check that tables at non-integer redshifts are loaded, and remembered without the cloudy output."""
+    for red in ("2", "2.5", "10"):
+        (tmp_path / ("zz"+red)).mkdir()
+    assert list(cc.read_redshifts(str(tmp_path))) == [10, 2, 2.5]
+    #Make a table where each entry is the negative redshift, in the order of the directories.
+    def fake_tables(dens, temp, directory):
+        reds = cc.read_redshifts(directory)
+        return -reds[:, None, None, None, None]*np.ones((1, np.size(dens), np.size(temp), 9, cc.nions))
+    monkeypatch.setattr(cc, "read_all_tables", fake_tables)
+    for red in (2, 2.25, 2.5, 4, 10):
+        np.testing.assert_allclose(cc.CloudyTable(red, str(tmp_path)).red_table, -red)
+    #Now there is only the saved file
+    for red in ("2", "2.5", "10"):
+        (tmp_path / ("zz"+red)).rmdir()
+    table = cc.CloudyTable(2.25, str(tmp_path))
+    np.testing.assert_allclose(table.red_table, -2.25)
+    assert table.get_red_bounds() == (2, 10)
+
+def testRedshiftInterpolation():
+    """Check interpolation in redshift just above z=4, and at the edges of the table."""
+    table = cc.CloudyTable(4.05)
+    np.testing.assert_allclose(table.red_table, 0.95*table.table[4] + 0.05*table.table[5], atol=1e-10)
+    #Roundoff outside the table is allowed, but nothing larger.
+    np.testing.assert_allclose(cc.CloudyTable(7.0001).red_table, table.table[7])
+    with pytest.raises(ValueError):
+        cc.CloudyTable(7.1)
 
 if __name__ == "__main__":
     testcases = [TestCase(-1.035,4.43), TestCase(-1.035, 4.4), TestCase(-2.43,5.77), TestCase(1.64,4.12), TestCase(0.52, 4.22), TestCase(-1.43, 4.26)]

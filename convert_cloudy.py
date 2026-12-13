@@ -110,11 +110,8 @@ def read_redshifts(directory):
     zdirs.sort()
     if len(zdirs) == 0:
         raise IOError("No directories found")
-    reds = np.array([],dtype=int)
-    for zdir in zdirs:
-        match = re.search('zz([0-9]*)',zdir)
-        reds = np.append(reds,int(match.groups()[0]))
-    return reds
+    #Redshifts may not be integers, eg, zz2.5
+    return np.array([float(path.basename(zdir)[2:]) for zdir in zdirs])
 
 class CloudyTable(object):
     """Class to interpolate tables from cloudy for a desired redshift, density and temperature"""
@@ -129,22 +126,28 @@ class CloudyTable(object):
         try:
             datafile = np.load(self.savefile)
             self.table = datafile["table"]
+            nredshift = np.shape(self.table)[0]
+            if "reds" in datafile:
+                self.reds = datafile["reds"]
+            else:
+                #Older files do not contain the redshifts: deduce them from the
+                #directories, or if those are not present assume integers from zero.
+                try:
+                    self.reds = read_redshifts(directory)[:nredshift]
+                except IOError:
+                    self.reds = np.arange(0,nredshift)
         except (IOError, KeyError):
             self.table = read_all_tables(self.dens, self.temp, directory)
+            self.reds = read_redshifts(directory)
             self.save_file()
-        #Deduce number of redshift bins in table
-        nredshift = np.shape(self.table)[0]
-        try:
-            self.reds = read_redshifts(directory)[:nredshift]
-        except IOError:
-            self.reds = np.arange(0,nredshift)
-        assert np.size(self.reds) == nredshift
+        assert np.size(self.reds) == np.shape(self.table)[0]
         self.directory = directory
         #Set up interpolation objects
         #Redshift is first axis.
-        #Floating point roundoff taking this out of the integration boundary
-        if redshift < 4.1 and redshift > 4.0:
-            redshift = 4.0
+        #Snapshot redshifts are not exact, so may be very slightly outside the table.
+        (zmin, zmax) = self.get_red_bounds()
+        if zmin - 0.01 < redshift < zmax + 0.01:
+            redshift = np.clip(redshift, zmin, zmax)
         red_ints = intp.interp1d(self.reds, self.table,axis = 0)
         self.red_table = red_ints(redshift)
 
@@ -207,7 +210,7 @@ class CloudyTable(object):
         Saves tables to a file, because they are slow to generate.
         File is hard-coded to be directory/cloudy_table.npz.
         """
-        np.savez(self.savefile,table=self.table)
+        np.savez(self.savefile,table=self.table,reds=self.reds)
 
 
 
